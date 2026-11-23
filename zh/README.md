@@ -29,6 +29,12 @@
 
 - **公众号封面（可选）**：深蓝 + 金色相位圆，主封面 900×383、方封面 600×600；细则见 `references/06-cover-style.md`。
 
+- **中文语感（去 AI 味）**：破折号必须 0，分号 ≤2/千汉字，冒号 ≤4/千汉字且只用于清单与图注，单句 ≤50 汉字。禁用“旨在、值得注意、彰显、赋能、无缝、一句话直觉、核心在于”这类词。规则与改写示例见 `references/09-humanized-style.md`，`check_note.py` 已内置标点密度与长句检查。
+
+- **文章分型（一核多型）**：`paper_type` 取 theory / system / empirical / dataset / survey，按型选 §4 骨架与公式预算；system 型不把评分公式当核心贡献详解，而是写"机制—接口—判据"链条，推导进附录 2；每篇笔记附"贡献覆盖矩阵"（附录 3），确保核心内容逐条可核。默认按本科可读门执行（术语首现白话、每节首句结论、公式给读法、中位句长 ≤30 字）。细则见 `references/08-paper-archetypes.md`。
+
+- **自绘图版式自检**：领域导读示意图这类自绘图用 `scripts/draw_schematic.py` 的 `Canvas` 生成——箭头端点自动吸附到方框边框外侧、四步循环首尾闭合、同组方框等大等距、画幅由内容包围盒反推（四边留白相等）；保存前 `Canvas.check()` 在几何层面直接报错（穿框 / 悬空 / 压线 / 留白失衡），`--check` 可复查已有 PNG。细则与四类真实反例见 `references/07-self-drawn-figure.md`。
+
 ## 目录结构
 
 ```text
@@ -43,16 +49,21 @@ paper-reading-note/
 │   │   ├── 03-comparison-synthesis-gap.md  # 对比矩阵、综述五段式、gap 四分类、概念图、引用链
 │   │   ├── 04-evidence-and-style.md # 定位符、四类标签、数值纪律、措辞阶梯、引用格式
 │   │   ├── 05-reproduction-code.md  # 数值模拟 / 训练两套 Python 复现骨架
-│   │   └── 06-cover-style.md        # 公众号封面：深蓝 + 金色相位圆，900×383 / 600×600
+│   │   ├── 06-cover-style.md        # 公众号封面：深蓝 + 金色相位圆，900×383 / 600×600
+│   │   ├── 07-self-drawn-figure.md  # 自绘图版式十条硬规则、四类反例、骨架代码、自检清单
+│   │   ├── 08-paper-archetypes.md   # 文章分型（theory/system/empirical/dataset/survey）：分型骨架、公式预算、覆盖矩阵、本科可读门
+│   │   └── 09-humanized-style.md    # 中文去 AI 味：破折号/分号/冒号硬指标、禁用词表、改写示例
 │   ├── templates/
 │   │   ├── speed-card-L1.md         # 速读卡
-│   │   ├── note-L2.md               # 标准笔记（含 4.3 公式详解；L3 追加 11/12 节）
+│   │   ├── note-L2.md               # 标准笔记（theory 型；含 4.3 公式详解；L3 追加 11/12 节）
+│   │   ├── note-L2-system.md        # 系统/框架型笔记（机制总览＋组件接口＋4.3 关键机制与形式化＋附录 2/3）
 │   │   ├── reproduction-plan.md     # L3 第 11 节复现计划（含 Python 代码）
 │   │   ├── matrix.md                # 对比矩阵
 │   │   └── synthesis.md             # 综述笔记
 │   ├── scripts/
 │   │   ├── check_note.py            # 笔记自检（结构 / 定位符 / 数值 / 公式详解 / 复现代码 / 占位符）
-│   │   └── build_matrix.py          # 批量笔记 → 矩阵（Markdown + CSV）
+│   │   ├── build_matrix.py          # 批量笔记 → 矩阵（Markdown + CSV）
+│   │   └── draw_schematic.py        # 自绘图工具与几何自检（端点吸附 + 断言；--check 查留白/画幅）
 │   └── examples/
 │       └── vaswani2017-attention.md # 已填写的 L2 示例
 ├── en/                              # 英文版（内容对应）
@@ -132,6 +143,7 @@ python "<skill-dir>/scripts/check_note.py" notes/                    # 检查目
 python "<skill-dir>/scripts/check_note.py" notes/ --strict           # 警告也视为失败
 python "<skill-dir>/scripts/check_note.py" notes/ --abstract         # 仅摘要卡模式
 python "<skill-dir>/scripts/build_matrix.py" notes/ -o notes/matrix.md --csv notes/matrix.csv
+python "<skill-dir>/scripts/draw_schematic.py" --check notes/figures/*.png   # 自绘图留白/画幅检查
 ```
 
 - 直接传目录：PowerShell 不会展开 `notes/*.md`；脚本会递归查找并跳过 `index.md`、`matrix.md`、

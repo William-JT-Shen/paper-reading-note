@@ -13,10 +13,11 @@
   - 对应阅读级别（L1/L2/L3）的必填章节
   - 占位符残留（{{...}} / TODO / 待补充 等）
   - 去重后的定位符数量、第 5 节结果数值数量与基线/消融关键词
-  - 4.3 公式详解（推导主线/串联 + 含义/符号/思想来源/推导动机 + 表外推导过程）
+  - 4.3 分型骨架（theory：公式详解+推导主线；system：机制/形式化+判据读法+附录2）
+  - 覆盖矩阵 / 术语表 / 过渡句 / 长句 / 正文字数（按 paper_type）
   - 7.1 作者局限复述 + 7.2 进一步局限
   - L3 第 11 节复现计划中的 Python 代码、第 12 节公式核查
-  - 第 0/8/9 节的关键内容
+  - 第 0/8 节的关键内容
 
 退出码：0 通过；1 检查未通过；2 路径或参数错误（路径不存在等）。
 """
@@ -41,15 +42,48 @@ SECTIONS = {
            4: "方法", 5: "实验与证据", 7: "批判性评估"},
     "L2": {0: "速览", 1: "论文信息", 2: "研究背景与问题定义", 3: "相关工作与定位",
            4: "方法", 5: "实验与证据", 6: "主要发现", 7: "批判性评估",
-           8: "与我的研究的关系", 9: "研究空白与可追问问题"},
+           8: "关键原文摘录"},
     "L3": {0: "速览", 1: "论文信息", 2: "研究背景与问题定义", 3: "相关工作与定位",
            4: "方法", 5: "实验与证据", 6: "主要发现", 7: "批判性评估",
-           8: "与我的研究的关系", 9: "研究空白与可追问问题", 10: "关键原文摘录",
-           11: "复现计划", 12: "公式与推导核查"},
+           8: "关键原文摘录", 9: "复现计划", 10: "公式与推导核查"},
 }
 
 LOCATOR_MIN = {"L1": 3, "L2": 8, "L3": 15}
 SECTION5_NUM_MIN = {"L1": 2, "L2": 4, "L3": 6}
+STYLE_AI_WORDS = [
+    "旨在", "致力于", "值得注意", "需要强调", "彰显", "凸显", "赋能", "助力",
+    "无缝", "深度融合", "范式", "深入探讨", "系统性地", "大量实验",
+    "不仅", "而是", "并非", "恰恰", "本质上", "换言之", "综上所述", "总而言之",
+    "一句话直觉", "核心在于", "具体而言", "由此可见",
+]
+SUSPECT_GRAMMAR = [
+    "挑得可靠", "选得可靠", "不精确正确", "都不精确", "大致完全",
+    "落在场景", "落在情况", "幅度随系统变",
+]
+
+PACKAGING_WORDS = [
+    "纪律", "法则", "口诀", "心法", "抓手", "飞轮", "三拍", "四拍",
+    "三板斧", "组合拳", "原子工具", "恒等分量", "分治", "骨干模型",
+    "封顶", "靠人眼", "威胁",
+]
+
+BANNED_PHRASES = [
+    "该图为流程示意图", "没有坐标轴", "处理侧", "输入侧", "输出侧", "分四拍",
+    "换回坐标", "白拿", "零蓝图", "都变差", "都下降",
+    "读不出物理", "不懂物理", "物理上不对", "不像已知物理",
+    "存不进", "取不到", "掉分", "跑不通", "拆掉",
+    "接不上", "跟不上", "搞不定", "没戏", "差远了", "拿不出手",
+    "打折看", "打个问号", "站不住", "不够看",
+    "领域差", "分辨不了",
+]
+
+STYLE_DASH_MAX = 0
+STYLE_SEMI_PER_K = 2.0
+STYLE_COLON_PER_K = 4.0
+
+PAPER_TYPES = ("theory", "system", "empirical", "dataset", "survey")
+# 篇幅与原文匹配：每页对应 250–700 字正文；不设固定字数封顶
+PAGES_PER_CHAR = (250, 700)
 ABSTRACT_LOCATOR_MIN = 1
 ABSTRACT_SECTION5_NUM_MIN = 1
 
@@ -132,6 +166,40 @@ def count_locators(text: str, abstract: bool) -> int:
     return len(found)
 
 
+def estimate_body_cjk(body: str) -> int:
+    """粗略估算正文汉字数：排除标题、表格、图片块、图注与图说明、行间公式、引用块、附录。"""
+    total = 0
+    in_math = False
+    in_appendix = False
+    after_caption = False
+    for ln in body.splitlines():
+        s = ln.strip()
+        if s.startswith("## 附录"):
+            in_appendix = True
+        if in_appendix:
+            continue
+        if s.startswith("$$"):
+            in_math = not in_math
+            continue
+        if in_math:
+            continue
+        if not s:
+            continue
+        if s.startswith("#") or s.startswith("|") or s.startswith("<p"):
+            after_caption = False
+            continue
+        if s.startswith("*图"):
+            after_caption = True
+            continue
+        if after_caption:
+            after_caption = False
+            continue
+        if s.startswith("> "):
+            continue
+        total += len(re.findall(r"[\u4e00-\u9fff]", s))
+    return total
+
+
 def count_result_numbers(text: str) -> int:
     """只数带小数或百分号的“结果型”数值，并去重（避免年份/句对数/词表规模凑数）。"""
     text = re.sub(r"^#+.*$", " ", text, flags=re.MULTILINE)   # 去标题
@@ -182,6 +250,17 @@ def check_file(path: Path, level_override: str | None, strict: bool,
         level = "L2"
     elif level_override and fm.get("reading_level") and fm["reading_level"].upper() != level:
         r.warn("FM", f"--level={level} 与 frontmatter 的 {fm['reading_level']} 不一致，按 {level} 检查")
+    ptype = (fm.get("paper_type") or "").strip().lower()
+    legacy = not ptype
+    if legacy:
+        ptype = "theory"
+        r.warn("FM", "缺少 paper_type（theory/system/empirical/dataset/survey）；按 theory 处理，建议补填")
+    elif ptype not in PAPER_TYPES:
+        r.error("FM", f"paper_type 取值非法：{ptype!r}；应为 {'/'.join(PAPER_TYPES)}")
+        ptype = "theory"
+    r.meta["_paper_type"] = ptype
+    audience = (fm.get("audience") or "undergrad").strip().lower()
+
     if r.abstract and level != "L1":
         r.warn("SCOPE", "仅摘要模式通常只用于 L1；完整笔记请用 --abstract 以外的模式")
 
@@ -276,40 +355,62 @@ def check_file(path: Path, level_override: str | None, strict: bool,
     else:
         r.stats["section5_numbers"] = 0
 
-    # --- 第 4.3 节公式详解（L2/L3）
+    # --- 第 4 节：按 paper_type 检查骨架（L2/L3）
     if level in ("L2", "L3") and 4 in sections:
         s4 = sections[4]
-        has_formula = any(k in s4 for k in ("$", "Eq.", "[Eq", "公式"))
-        m43 = re.search(r"^###\s*4\.3\s*公式详解", s4, re.M)
-        if not has_formula:
-            r.warn("METHOD", "第 4 节未见公式；若论文有关键公式，请补 4.3 公式详解")
-        elif not m43:
-            r.error("METHOD", "第 4 节缺少“### 4.3 公式详解”（逐条解释公式含义与思想来源）")
+        m43 = re.search(r"^###\s*4\.3\s*(.*)$", s4, re.M)
+        if not m43:
+            r.error("METHOD", f"第 4 节缺少 4.3 小节（{ptype} 型的骨架见 references/08-paper-archetypes.md）")
         else:
+            title43 = m43.group(1)
             rest = s4[m43.end():]
             nxt = re.search(r"^###\s", rest, re.M)
             detail = rest[:nxt.start()] if nxt else rest
-            if ("含义" not in detail or "符号" not in detail
-                    or not any(k in detail for k in ("来源", "思想", "动机"))):
-                r.error("METHOD", "4.3 公式详解需包含：公式含义、符号定义、思想来源")
-            if not re.search(r"^####\s*4\.3\.0", detail, re.M):
-                r.error("METHOD", "4.3 缺少“4.3.0 推导主线”小节（先说明公式如何串联）")
-            elif not any(k in detail for k in ("推导主线", "公式串联", "公式链")):
-                r.error("METHOD", "4.3.0 需写“推导主线/公式串联”（公式之间如何连接）")
-            if not any(k in detail for k in ("串联", "链条", "主线")):
-                r.error("METHOD", "4.3 推导主线需说明公式之间的串联关系")
-            if not any(k in detail for k in ("为什么", "动机")):
-                r.error("METHOD", "4.3 需逐式说明“为什么需要这一式”（推导动机）")
-            if detail.count("推导动机") < 2:
-                r.error("METHOD", "4.3 至少两个公式需写“推导动机”一行")
-            if detail.count("与相邻公式") < 2:
-                r.error("METHOD", "4.3 至少两个公式需要写明“与相邻公式的关系”")
-            if "推导过程" not in detail:
-                r.warn("METHOD", "4.3 未见“推导过程”块：若有推导，建议在每个公式表格下方（表格外）补齐")
-            for bad in ("这一步的必要性", "不构成循环论证", "值得注意的是", "显而易见"):
-                if bad in detail:
-                    r.warn("STYLE", f"4.3 推导中出现“{bad}”一类元话语/套话，建议改为论文式陈述")
-                    break
+            if ptype == "theory":
+                if "公式" not in title43:
+                    r.warn("METHOD", f"theory 型 4.3 标题建议为“公式详解”，当前为 {title43!r}")
+                if not any(k in s4 for k in ("$", "Eq.", "[Eq", "公式")):
+                    r.warn("METHOD", "第 4 节未见公式；若论文有关键公式，请补 4.3 公式详解")
+                else:
+                    if ("含义" not in detail or "符号" not in detail
+                            or not any(k in detail for k in ("来源", "思想", "动机"))):
+                        r.error("METHOD", "4.3 公式详解需包含：公式含义、符号定义、思想来源")
+                    if not re.search(r"^####\s*4\.3\.0", detail, re.M):
+                        r.error("METHOD", "4.3 缺少“4.3.0 推导主线”小节（先说明公式如何串联）")
+                    elif not any(k in detail for k in ("推导主线", "公式串联", "公式链")):
+                        r.error("METHOD", "4.3.0 需写“推导主线/公式串联”（公式之间如何连接）")
+                    if not any(k in detail for k in ("串联", "链条", "主线")):
+                        r.error("METHOD", "4.3 推导主线需说明公式之间的串联关系")
+                    if not any(k in detail for k in ("为什么", "动机")):
+                        r.error("METHOD", "4.3 需逐式说明“为什么需要这一式”（推导动机）")
+                    if detail.count("推导动机") < 2:
+                        r.error("METHOD", "4.3 至少两个公式需写“推导动机”一行")
+                    if detail.count("与相邻公式") < 2:
+                        r.error("METHOD", "4.3 至少两个公式需要写明“与相邻公式的关系”")
+                    if "推导过程" not in detail:
+                        r.warn("METHOD", "4.3 未见“推导过程”块：若有推导，建议在每个公式表格下方（表格外）补齐")
+                    for bad in ("这一步的必要性", "不构成循环论证", "值得注意的是", "显而易见"):
+                        if bad in detail:
+                            r.warn("STYLE", f"4.3 推导中出现“{bad}”一类元话语/套话，建议改为论文式陈述")
+                            break
+            elif ptype in ("system", "empirical", "dataset"):
+                if not any(k in title43 for k in ("机制", "形式化", "判据", "测量", "公式")):
+                    r.warn("METHOD", f"{ptype} 型 4.3 标题建议含“机制/形式化/判据”，当前为 {title43!r}")
+                if "含义" not in detail or "符号" not in detail:
+                    r.error("METHOD", "4.3 的判据/测量定义需含“含义”“符号”两行（读者要能估算取值范围）")
+                if "推导动机" not in detail:
+                    r.error("METHOD", "4.3 至少一个判据需写“推导动机”（为什么这样定义）")
+                if "与相邻公式" not in detail:
+                    r.error("METHOD", "4.3 至少一个判据需写明“与相邻公式的关系”")
+                if not any(k in s4 for k in ("附录 2", "附录2")):
+                    r.error("METHOD", f"{ptype} 型需把完整推导放附录 2，并在第 4 节明确指向它")
+                if "读法" not in detail:
+                    r.warn("METHOD", "4.3 判据建议给出“读法”（输入/输出/量纲或取值范围）")
+                if not any(k in detail for k in ("形式化", "机制", "测量", "判据")):
+                    r.error("METHOD", "4.3 需写清机制或形式化内容，不能只列公式")
+            else:  # survey
+                if "含义" not in detail and "判据" not in detail:
+                    r.warn("METHOD", "survey 型 4.3 建议写清分类轴与证据分级")
 
     # --- 第 7 节批判
     if 7 in sections:
@@ -318,7 +419,7 @@ def check_file(path: Path, level_override: str | None, strict: bool,
             if not re.search(r"^###\s*7\.1", s7, re.M):
                 r.error("CRITIQUE", "第 7 节缺少 7.1“作者承认的局限（复述）”")
             if not re.search(r"^###\s*7\.2", s7, re.M):
-                r.error("CRITIQUE", "第 7 节缺少 7.2“进一步的局限（我补充）”")
+                r.error("CRITIQUE", "第 7 节缺少 7.2“进一步的局限（补充）”")
             if "作者" not in s7 or "局限" not in s7:
                 r.error("CRITIQUE", "第 7 节未复述作者承认的局限")
             if not any(k in s7 for k in ("进一步", "补充")):
@@ -333,39 +434,137 @@ def check_file(path: Path, level_override: str | None, strict: bool,
     else:
         r.error("CRITIQUE", "缺少第 7 节批判性评估")
 
-    # --- 第 8/9 节（L2/L3）
-    if level in ("L2", "L3"):
-        if 8 in sections:
-            s8 = normalize(sections[8])
-            if not any(k in s8 for k in ("可迁移", "可借鉴")):
-                r.error("REFLECTION", "第 8 节缺少“可迁移/可借鉴”内容")
-            if "下一步" not in s8:
-                r.error("REFLECTION", "第 8 节缺少“下一步”实验")
-        if 9 in sections:
-            s9 = normalize(sections[9])
-            if "空白" not in s9 and "缺口" not in s9:
-                r.error("GAP", "第 9 节缺少研究空白/缺口")
-            if not any(k in s9 for k in ("下一步", "可验证", "证据")):
-                r.warn("GAP", "第 9 节空白条目建议包含证据与可验证的下一步")
+    # --- 分型附加检查：覆盖矩阵、可读性、长度（带 paper_type 的笔记必检）
+    if level in ("L2", "L3") and not r.abstract:
+        if not legacy:
+            if "覆盖矩阵" not in body:
+                r.error("COVERAGE", "缺少“附录 3：贡献覆盖矩阵”（作者贡献逐条编号并映射到笔记位置）")
+            else:
+                cov_part = body.split("覆盖矩阵", 1)[1]
+                rows = [l for l in cov_part.splitlines() if re.match(r"^\|\s*C\d", l.strip())]
+                if len(rows) < 3:
+                    r.warn("COVERAGE", f"覆盖矩阵的贡献行只有 {len(rows)} 条，确认是否逐条覆盖")
+            if audience != "expert":
+                if ptype in ("system", "empirical", "dataset") and "术语表" not in body:
+                    r.error("READ", f"{ptype} 型需在导读后加“术语表”（5–10 条白话），读者不应靠猜缩写")
+                bad_start = re.findall(r"^(本节(?:将|会|主要)|下面(?:将|介绍)|接下来(?:将|介绍))", body, re.M)
+                if bad_start:
+                    r.error("READ", "出现“本节将/下面将”式过渡句："
+                            + "、".join(sorted(set(bad_start))))
+                long_sents = []
+                for para in re.split(r"\n\s*\n", body):
+                    # 跳过表格、图片块、图注、行间公式：它们不是"句子"
+                    if para.lstrip().startswith(("|", "<p", "*图", "$$")):
+                        continue
+                    para = re.sub(r"^\s*\$\$[\s\S]*?\$\$\s*$", "", para, flags=re.M)
+                    for sent in re.split(r"[。！？；]", para):
+                        if len(re.findall(r"[\u4e00-\u9fff]", sent)) > 60:
+                            long_sents.append(sent.strip()[:24])
+                if long_sents:
+                    r.warn("READ", f"有 {len(long_sents)} 句超过 90 汉字（本科可读建议单句 ≤70）："
+                            f"{long_sents[0]}…")
+        # --- 中文语感（去 AI 味）：标点密度与禁用词
+        cjk_all = len(re.findall(r"[\u4e00-\u9fff]", body))
+        if cjk_all > 0:
+            def _sty(code, msg):
+                if legacy:
+                    r.warn(code, msg)
+                else:
+                    r.error(code, msg)
+
+            dash2 = body.count("——")
+            if dash2 > STYLE_DASH_MAX:
+                _sty("STYLE", f"出现破折号（——）{dash2} 处，应改为逗号、句号或括号（见 references/09）")
+            semi = body.count("；")
+            colon = body.count("：")
+            semi_k = 1000.0 * semi / cjk_all
+            colon_k = 1000.0 * colon / cjk_all
+            r.stats["semi_per_k"] = round(semi_k, 1)
+            r.stats["colon_per_k"] = round(colon_k, 1)
+            if semi_k > STYLE_SEMI_PER_K:
+                _sty("STYLE", f"分号 {semi} 个（{semi_k:.1f}/千字），上限 {STYLE_SEMI_PER_K}；"
+                              f"并列改逗号或拆句")
+            if colon_k > STYLE_COLON_PER_K:
+                _sty("STYLE", f"冒号 {colon} 个（{colon_k:.1f}/千字），上限 {STYLE_COLON_PER_K}；"
+                              f"只保留清单引导与图注")
+            for w in BANNED_PHRASES:
+                if w in body:
+                    _sty("STYLE", f"出现禁用的电报式或口语化表述：{w}（见 references/09 3.1）")
+            refs = set(re.findall(r"Eq\.\s*\((\d+)\)", body))
+            tags = set(re.findall(r"\\tag\{(\d+)\}", body))
+            if refs and not tags:
+                _sty("METHOD", "正文引用了 Eq. (n)，但行间公式没有可见编号；用 \\tag{n} 或公式后紧跟（n）")
+            elif refs and not refs.issubset(tags):
+                missing = "、".join(sorted(refs - tags, key=int))
+                r.warn("METHOD", f"Eq. ({missing}) 没有对应的公式编号（\\tag）")
+            if "\\dagger" in body and "共轭转置" not in body:
+                r.warn("STYLE", "出现 †（共轭转置）但全文没有解释；首次出现给一句白话或写入符号表")
+            sus = [w for w in SUSPECT_GRAMMAR if w in body]
+            if sus:
+                r.warn("STYLE", "疑似成分残缺或搭配矛盾：" + "、".join(sus)
+                       + "（逐句过 04 的句子完整性五问）")
+            if re.search(r"扫[^。；，]{0,30}网格", body):
+                r.warn("STYLE", "出现“扫……网格”式直译；写成“把取值逐一组合试跑，共 N 组，取最好的一次”")
+            if re.search(r"、\s*(?:以及|并且)", body):
+                r.warn("STYLE", "顿号与并列连词“以及/并且”叠用（如“A、B、以及 C”）：连词前不加顿号（见 references/09 2.1）")
+            if re.search(r"部分可观(?!测)", body):
+                _sty("STYLE", "“部分可观”是截断词，改成“部分可观测”（“可观”是形容词，词义不同）")
+            if re.search(r"[A-Za-z]+\s*一侧", body):
+                r.warn("STYLE", "出现“英文词＋一侧”式混用框架；改为“本文……，对照方法……”")
+            if re.search(r"报\s*(?:\d|首次|Cohen)", body) or "各报" in body:
+                r.warn("STYLE", "单字“报”作动词不规范；写成“报告/给出/以……为准”")
+            prose = "\n".join(l for l in body.split("\n")
+                               if "：" in l and not l.lstrip().startswith(("*", "#", "|", ">", "（译")))
+            if prose.count("：") > 2:
+                r.warn("STYLE", f"正文冒号 {prose.count('：')} 个，偏多；能断句就断，冒号只留图注与清单引导")
+            if re.search(r"报告(?:首次|单次|第一次)", body) or re.search(r"取\s*\d+\s*次最优(?!的)", body):
+                r.warn("STYLE", "报告/取 后面缺具体量；写“报告首次运行的成绩”“取 5 次中最优的一次”")
+            pack = [w for w in PACKAGING_WORDS if w in body]
+            if pack:
+                r.warn("STYLE", "出现疑似自造包装词：" + "、".join(pack)
+                       + "（核对原文措辞，见 references/04 措辞溯源）")
+            hits = [w for w in STYLE_AI_WORDS if w in body]
+            if hits:
+                r.warn("STYLE", "出现 AI 腔词：" + "、".join(hits[:8])
+                       + ("…" if len(hits) > 8 else "") + "（见 references/09）")
+            if "我补充" in body:
+                r.warn("STYLE", "出现“我补充”；标注补充内容的标题与正文一律用“补充”，不用第一人称（见 references/04）")
+            bad_rel = re.search(r"^#+.*(?:与本人研究的关系|与我的研究的关系|对我研究的启示)", body, re.M)
+            if bad_rel:
+                r.warn("STYLE", "研究启示部分的标题应写“研究启示”，不用“与本人/我的研究的关系”等第一人称措辞（见 references/04）")
+
+        n = estimate_body_cjk(body)
+        r.stats["body_cjk"] = n
+        try:
+            pages = float(fm.get("paper_pages"))
+        except (TypeError, ValueError):
+            pages = None
+        if pages and pages > 0:
+            lo, hi = int(pages * PAGES_PER_CHAR[0]), int(pages * PAGES_PER_CHAR[1])
+            r.stats["pages_band"] = (lo, hi)
+            if n < lo:
+                r.warn("LENGTH", f"正文约 {n} 字，原文 {pages:g} 页，按每页 250–700 字应不少于 {lo} 字；覆盖不足，补核心内容")
+            elif n > hi:
+                r.warn("LENGTH", f"正文约 {n} 字，原文 {pages:g} 页，按每页 250–700 字不宜超过 {hi} 字；删重复句或移入附录")
 
     # --- L3：复现计划与公式核查
     if level == "L3":
-        s11 = sections.get(11, "")
-        if s11:
-            if "```python" not in s11.lower():
-                r.error("REPRO", "第 11 节复现计划缺少 ```python 代码块")
-            elif not re.search(r"\b(import|def)\b", s11):
-                r.error("REPRO", "第 11 节 Python 代码缺少 import/def，疑似伪代码")
-            if "NotImplementedError" in s11:
-                r.error("REPRO", "第 11 节代码仍是模板占位（NotImplementedError），请替换为实际实现")
-            if "运行" not in normalize(s11):
-                r.warn("REPRO", "第 11 节复现计划缺少运行命令")
+        s9 = sections.get(9, "")
+        if s9:
+            if "```python" not in s9.lower():
+                r.error("REPRO", "第 9 节复现计划缺少 ```python 代码块")
+            elif not re.search(r"\b(import|def)\b", s9):
+                r.error("REPRO", "第 9 节 Python 代码缺少 import/def，疑似伪代码")
+            if "NotImplementedError" in s9:
+                r.error("REPRO", "第 9 节代码仍是模板占位（NotImplementedError），请替换为实际实现")
+            if "运行" not in normalize(s9):
+                r.warn("REPRO", "第 9 节复现计划缺少运行命令")
             for key in ("验收", "证伪"):
-                if key not in normalize(s11):
-                    r.warn("REPRO", f"第 11 节复现计划缺少“{key}”")
-        s12 = sections.get(12, "")
-        if s12 and not any(k in s12 for k in ("公式", "符号", "推导")):
-            r.warn("REPRO", "第 12 节建议包含公式/符号/推导核查内容")
+                if key not in normalize(s9):
+                    r.warn("REPRO", f"第 9 节复现计划缺少“{key}”")
+        s10 = sections.get(10, "")
+        if s10 and not any(k in s10 for k in ("公式", "符号", "推导")):
+            r.warn("REPRO", "第 10 节建议包含公式/符号/推导核查内容")
 
     # --- 标签使用
     if "[原文]" not in body:

@@ -24,7 +24,7 @@ This file documents the terminology and formatting conventions used to keep the 
 | 抽取表 | extraction table |
 | 批判性评估 | critical appraisal |
 | 作者承认的局限 | limitations acknowledged by the authors |
-| 进一步的局限 / 我补充 | further limitations / my additions |
+| 进一步的局限 / 补充 | further limitations / author's additions |
 | 威胁有效性 | threats to validity |
 | 可复现性 | reproducibility |
 | 信息缺口 | information gaps |
