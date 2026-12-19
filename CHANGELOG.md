@@ -1,5 +1,90 @@
 # Changelog
 
+## 1.5.54 — 2026-12-06
+
+- references/04: §7 adds rule “新公式按‘定义—代入—中间步骤—结果’四段写” — do not jump from a defining equation to the final expression. Give the defining likelihood/density/estimator, state which earlier equation is substituted, keep key intermediate lines (log, rearrangement, first-order condition, discriminant, Vieta), and number only the final result. One multi-line block; intermediate lines unnumbered. §10 adds a checklist item.
+- SKILL.md: version 1.5.54; summary line, 公式与推导 bullet and quality gate extended.
+- Trigger equation: the conditional QMLE likelihood in course_paper_template.tex, rewritten as one align with L, log-likelihood, variance substitution, and final expression.
+- zh edition only; en edition sync pending.
+
+## 1.5.53 — 2026-12-06
+
+- references/04: §7 adds rule “数学元组、参数组、向量等指代必须带表达式” — write “可识别的四元组 $(f_0,\kappa,A,\sigma_\xi^2)$”, not “可识别的四元组”. A tuple label states the type but not its members; when the same paragraph contains another four-tuple $(\kappa,\sigma_\chi,\sigma_\xi,\rho)$, the bare label is ambiguous. Restate the expression when the reference starts a new paragraph, shifts the argument, or serves as the sentence subject. §10 adds a checklist item.
+- SKILL.md: version 1.5.53; summary line and 语病 quality gate extended.
+- Trigger sentence: “可识别的四元组可由两条互补路径估计。”
+- zh edition only; en edition sync pending.
+
+## 1.5.52 — 2026-12-06
+
+- references/04: §7 句式禁忌扩展到“不是……只是……”“并非……只不过……”；凡先否定再肯定的对举都按否定对举处理，改为正面陈述或拆句。触发句：“这不是识别假设，只是报告基准的选择。”
+- references/09: 禁用词表补“不是……只是”“并非……只不过”；§3.1 替换表补“让 X 取下限”这类口语使令动词，改为“使 X 取下限”。
+- SKILL.md: version 1.5.52；语体禁令、摘要句与语病质量门同步补入该变体。
+- zh edition only; en edition sync pending.
+
+## 1.5.51 — 2026-12-06
+
+- references/04: §7 adds rule “数学推导的中间式要逐式标出来源” — for inversion, discriminant, Vieta, and quadratic-formula steps, state which prior equation is multiplied/moved/substituted and why a root is chosen; do not jump from a definition to a root formula or feasibility condition. §10 adds a checklist item.
+- SKILL.md: version 1.5.51; summary line and 公式与推导 quality gate extended.
+- zh edition only; en edition sync pending.
+
+## 1.5.50 — 2026-12-06
+
+- references/04: §7 adds rule “正反对照要用显性转折词” — when a sentence states what the model determines and the next states what the data cannot identify, or a claim holds and then fails, use 然而/但/不过; mere juxtaposition reads as an addendum, not a limitation. §10 adds a checklist item.
+- references/09: §3.3 question 9 extended with the same contrast-marker check.
+- SKILL.md: version 1.5.50; summary line and 语病 quality gate extended.
+- zh edition only; en edition sync pending.
+
+## 1.5.49 — 2026-12-05
+
+- references/09: §3.3 adds question 17 — repeated “设” in consecutive definitions reads as a checklist and hides whether each item is observed data, a modeling assumption, or a derived probability. Use “记 X 为……” for observed counts, “假定……” for assumptions, “给定……时” for conditional distributions. Merge nested counts such as $n_t$ and $K_t$ into one sentence with “其中”. “并设” cannot join two assumptions across sentence boundaries.
+- references/04: new §7 rule “连续定义不要重复同一个‘设’” with the SkyPilot/new-cloud example and a checklist item; §10 checklist extended.
+- SKILL.md: version 1.5.49; summary line, 语病 bullet and 语病 checklist extended.
+- zh edition only; en edition sync pending.
+
+## 1.5.48 — 2026-12-05
+
+- references/09: §3.3 adds questions 13–16 — whether the grammatical subject can perform the action (time points, dates, catalogs, snapshots cannot be agents), whether an abstract term is named before its mechanism is explained, whether a data-source sentence states the observation date convention, and whether one sentence carries only one piece of information.
+- references/04: new §7 rule “绕口先查主语、术语与口径” with three checks and the SkyPilot example; §10 adds a checklist item. The revised thesis sentence now reads: data reconstructed from version-repository snapshots, observation date is the snapshot commit time, catch-up writes all missed changes into one snapshot, changes look same-day but actually occurred on different dates, check commit_time before counting same-day events.
+- SKILL.md: version 1.5.48; summary line, 语病 bullet and 语病 checklist extended.
+- zh edition only; en edition sync pending.
+
+## 1.5.47 — 2026-12-05
+
+- references/09: §3.3 adds checks 9–12 — sentence-to-sentence relation (causal/contrast/elaboration/qualification/example), a bridge at every argument shift (data cleaning to estimation to pricing, whole to part), one argument center per paragraph, and argument order (fact, reason, operation, conclusion; or target, obstacle, construction, result). Triggered by the thesis paragraph on the second estimation layer: it moved from data cleaning to within-supplier synchronization without a bridge, inserted single-configuration pricing and median-jump implications between $\mu_i$ and the separation of $\lambda_0,p$, then returned to estimation.
+- references/04: new §7 rules “句间要有可命名的关系，论述转换要有桥” and “一段只推进一个论述中心”; §10 adds three checklist items. The paragraph now splits into three: supplier-level clock, new-cloud separation, pricing implications; transitions are “剔除伪同步后”“因此”“新型云的调价发生在配置层面”“在定价上”“不过”.
+- SKILL.md: version 1.5.47; summary line and 语病 bullet extended; new checklist item **衔接**.
+- zh edition only; en edition sync pending.
+
+## 1.5.46 — 2026-12-05
+
+- references/09: new §3.3 rule 8 “由 A 转为 B / 从 A 到 B 两端同类吗” — the two sides must have the same phrase type (both verb phrases, both noun phrases, or both adjectives); do not compress away the predicate and leave an adjective against a noun phrase. Triggered by “RunPod 与 Shadeform 由零星转为每日多区域”: “零星” is an adjective and cannot stand for an event, while “每日多区域” is frequency plus place; the original correct sentence was “由零星出现转为每日覆盖多个区域”. Rule added to §3.3 逐句语病检查 and §6 checklist; “六问” corrected to “以下各问”; SKILL.md summary extended. check_note.py cannot catch this; manual pass required.
+- zh edition only; en edition sync pending.
+
+## 1.5.45 — 2026-12-05
+
+- references/04: new rule “数学项不用空间动词‘进入’” — when the object is a residual, coefficient, integral or other mathematical term, do not write “进入” (the term is not a container); use “计入/并入/归入” for composition, “等于” for equality, “定义为” for definition. Added to §7 中文笔记文风 after the spoken-verb rule and to §10 交付前快速检查; SKILL.md summary line extended. Triggered by “差额还含 ...，进入 $\delta_{ijt}$”: $\delta_{ijt}$ is a mismatch term, not a space; the thesis now reads “这一项计入 $\delta_{ijt}$”. check_note.py cannot catch this; manual pass required.
+- zh edition only; en edition sync pending.
+
+## 1.5.43 — 2026-12-05
+
+- references/04: new rule “估计或操作前先说明要估计什么、下一步做什么” — before estimation, normalization, substitution, transformation or averaging, state which parameter or quantity the step determines, why the step is needed, and where it lands. Do not normalize first and only several sentences later say “接下来估计……”; readers then cannot tell whether “固定 N 的平均水平为零” is estimating $c_{\mathrm N}$ or choosing a benchmark. Added to §7 中文笔记文风 after the small-conclusion rule and to §10 交付前快速检查; SKILL.md summary line extended. Triggered by a thesis paragraph that fixed the N benchmark before stating that the next step estimates $c_{\mathrm H}$ and $c_{\mathrm{sp}}$; the paragraph now opens with the estimation target and says the estimate has two steps, benchmark first, paired difference second.
+- zh edition only; en edition sync pending.
+
+## 1.5.42 — 2026-12-05
+
+- references/04: new rule “小结论也要给出证明或来源” — invariance, cancellation and identification claims (“对任意常数……不变”“可消去”“只识别……”“等价于”) need a minimal derivation or a pointer to an earlier proved formula, not a bare assertion. Added to §7 中文笔记文风 after the definition rule and to §10 交付前快速检查; SKILL.md summary line extended to “小结论须给最小推导或前文出处”. Triggered by a thesis sentence claiming $(\ln V_t+k,c_X-k)$ leaves the observed quote unchanged: the earlier text only said the level benchmark had to be unified, it did not prove the shift invariance. The thesis now expands the H case $(\ln V_t,c_{\mathrm H})\to(\ln V_t+k,c_{\mathrm H}-k)$ and states that the other three categories follow by the same argument.
+- zh edition only; en edition sync pending.
+
+## 1.5.41 — 2026-12-05
+
+- references/04: new rule “定义或构造量前先交代目标与识别障碍” — before introducing a new symbol, paired difference, or estimator, state what is being estimated, why the raw data cannot identify it, and what the construction cancels; only then give the definition. Added to §7 中文笔记文风 before “不写宣告式元话语” and to §10 交付前快速检查; SKILL.md summary line extended. Triggered by a thesis paragraph that defined $\Delta^X_{ijt}$ and $\hat c_X$ without first saying the estimation target was $c_{\mathrm H}$/$c_{\mathrm{sp}}$ and that same-day same-model pairing cancels $\ln V_t$. Logic order: target → identification obstacle → construction → estimator → bias source.
+- zh edition only; en edition sync pending.
+
+## 1.5.40 — 2026-12-05
+
+- references/04: new rule “方法句要写出操作与反事实” — identification/estimation sentences of the form “按 X 对齐可避免 Y” must state what the operation cancels, what goes wrong without it, and one concrete example; a compressed conclusion is not an explanation. Added to §7 中文笔记文风 after “概括句要拆出机制” and to §10 交付前快速检查; SKILL.md summary line now reads “概括句与识别/估计方法句须拆出机制与反事实”. Triggered by a thesis sentence (“按日期与型号对齐可避免第 3.2 节所示的样本构成跳变混入截距”) that readers could not decode.
+- zh edition only; en edition sync pending.
+
 ## 1.5.39 — 2026-11-22
 
 - New rule “研究启示部分的标题统一写研究启示”: the section connecting the paper to the reader's own research is always headed “研究启示”, never “与本人研究的关系 / 与我的研究的关系 / 对我研究的启示”. Added to `SKILL.md` (铁律 4 + explicit rule), `references/04` §6 禁用表达表, and `check_note.py` (STYLE warning on such headings). Renamed the heading in `templates/synthesis.md` and the example blurb in `examples/vaswani2017-attention.md`. Rationale: notes are public and must not expose the reader's own research direction; a neutral heading avoids first-person framing. Note: the L2 note template's §7.5 remains “信息缺口”; “研究启示” is a separate section, not a rename of §7.5.

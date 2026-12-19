@@ -14,6 +14,7 @@
   - 占位符残留（{{...}} / TODO / 待补充 等）
   - 去重后的定位符数量、第 5 节结果数值数量与基线/消融关键词
   - 4.3 分型骨架（theory：公式详解+推导主线；system：机制/形式化+判据读法+附录2）
+  - 模型设定是否被整体下沉到附录 2（references/08 反向硬约束）
   - 覆盖矩阵 / 术语表 / 过渡句 / 长句 / 正文字数（按 paper_type）
   - 7.1 作者局限复述 + 7.2 进一步局限
   - L3 第 11 节复现计划中的 Python 代码、第 12 节公式核查
@@ -82,6 +83,22 @@ STYLE_SEMI_PER_K = 2.0
 STYLE_COLON_PER_K = 4.0
 
 PAPER_TYPES = ("theory", "system", "empirical", "dataset", "survey")
+# §4 重心小节的标题关键词：按 paper_type 定位，不写死 4.3
+# （empirical + theory 混合型会把重心顺延到 4.4，见 references/08 2.2）
+CORE_TITLE_KEYS = {
+    "theory": ("公式",),
+    "system": ("机制", "形式化", "判据"),
+    # 笔记正文按 references/04 少用"判据"硬译，重心标题可用"误差指标/误差传播"，
+    # 旧词保留以兼容既有笔记。
+    "empirical": ("测量", "判据", "误差指标", "误差传播"),
+    "dataset": ("统计", "判据", "指标定义", "数据质量"),
+    "survey": ("证据分级", "分类轴"),
+}
+# 模型设定的判别词：用于检查"模型只出现在附录 2、§4 看不到"
+# 附录侧用词面判别；§4 侧必须真的展示出随机过程式（行间公式里出现 dX_t / dZ / d\varepsilon），
+# 只在正文里提到"状态变量"不算——那正是模型被下沉时的典型症状。
+APPENDIX_MODEL_KEYS = ("dX_t", "dZ", "d\\varepsilon", "布朗运动", "随机过程", "状态变量")
+SECTION4_PROCESS_KEYS = ("dX_t", "dZ", "d\\varepsilon")
 # 篇幅与原文匹配：每页对应 250–700 字正文；不设固定字数封顶
 PAGES_PER_CHAR = (250, 700)
 ABSTRACT_LOCATOR_MIN = 1
@@ -319,13 +336,28 @@ def check_file(path: Path, level_override: str | None, strict: bool,
         if missing:
             r.warn("STYLE", "附录 1 缺少标记 " + "、".join(f"[{m}]" for m in missing) + " 的解释")
 
-    # --- 图注轴说明
-    if "<img src=" in body and ("横轴" not in body or "纵轴" not in body):
-        r.warn("STYLE", "正文有图片但未见“横轴/纵轴”说明：每张图应写明坐标轴含义与一句话结论")
+    # --- 图注说明：坐标图要写横轴纵轴；示意图（方框/箭头/节点）要写构成要素
+    if "<img src=" in body:
+        has_axes = "横轴" in body and "纵轴" in body
+        has_schematic = any(k in body for k in ("方框", "箭头", "节点", "框图", "示意图"))
+        if not has_axes and not has_schematic:
+            r.warn("STYLE", "正文有图片但未见图的说明：坐标图写明横轴/纵轴，示意图写明构成要素（方框/箭头等）与一句话结论")
 
     # --- 否定式对举
     if re.search(r"不是[^。；\n]{0,60}而是|并非[^。；\n]{0,60}而是", body):
         r.warn("STYLE", "正文出现“不是…而是…”式否定对举：建议改为正面陈述或拆句")
+
+    # --- 虚拟变量基准组
+    if re.search(r"D_\{?[A-Za-z]\}?\s*=\s*0[^。\n]{0,50}(?:即|就是|当作|视为|得到)[^。\n]{0,20}(?:基准组|对照组|参考组|基准季节)", body):
+        r.warn("STYLE", "虚拟变量取 0 包含其他非基准组，不能等同基准组；基准组正规方程须由截距方程减去所有非基准虚拟变量方程（见 references/04）")
+
+    # --- 模板栏目名进入正文
+    if re.search(r"(?:读法是[，,]|读法为|其读法|含义是[，,]|推导动机是[，,])", body):
+        r.warn("STYLE", "公式表格栏目名不得进入正文；直接写符号关系或解释（见 references/04）")
+
+    # --- 分型理由不外显：类型只给结论，判型过程属于内部判断
+    if re.search(r"分型依据|判型依据|类型为.{0,12}(?:因为|由于|依据)|故记为副型|因此记为副型|记为.{0,6}副型，|主型为.{0,12}(?:因为|由于)", body):
+        r.warn("METHOD", "分型理由不写进笔记：frontmatter 与 §1 只给类型结论，判型依据由写作者内部判定（见 references/08 一）")
 
     # --- 定位符（去重）
     loc = count_locators(body, r.abstract)
@@ -358,59 +390,92 @@ def check_file(path: Path, level_override: str | None, strict: bool,
     # --- 第 4 节：按 paper_type 检查骨架（L2/L3）
     if level in ("L2", "L3") and 4 in sections:
         s4 = sections[4]
-        m43 = re.search(r"^###\s*4\.3\s*(.*)$", s4, re.M)
-        if not m43:
-            r.error("METHOD", f"第 4 节缺少 4.3 小节（{ptype} 型的骨架见 references/08-paper-archetypes.md）")
+        # 重心小节不写死 4.3：empirical + theory 混合型会把重心顺延到 4.4（见 references/08 2.2）。
+        # 判据是"标题含本型重心关键词"且"正文有逐式五列表（推导动机）"，两者都满足的第一个小节即重心；
+        # 都不满足时退回 4.3，保持对旧笔记的兼容。
+        sub_iter = list(re.finditer(r"^###\s*(4\.\d+)\s*(.*)$", s4, re.M))
+        subs = []
+        for idx, m in enumerate(sub_iter):
+            end = sub_iter[idx + 1].start() if idx + 1 < len(sub_iter) else len(s4)
+            subs.append((m.group(1), m.group(2).strip(), m.end(), s4[m.end():end]))
+        core_keys = CORE_TITLE_KEYS.get(ptype, ("判据", "测量", "机制", "公式"))
+        core = next((s for s in subs
+                     if any(k in s[1] for k in core_keys) and "推导动机" in s[3]), None)
+        if core is None:
+            core = next((s for s in subs if s[0] == "4.3"), None)
+        if core is None:
+            r.error("METHOD", f"第 4 节缺少重心小节（{ptype} 型应为 "
+                              f"{'/'.join(core_keys)} 类标题，见 references/08-paper-archetypes.md）")
         else:
-            title43 = m43.group(1)
-            rest = s4[m43.end():]
-            nxt = re.search(r"^###\s", rest, re.M)
-            detail = rest[:nxt.start()] if nxt else rest
+            num43, title43, core_end, detail = core
             if ptype == "theory":
                 if "公式" not in title43:
-                    r.warn("METHOD", f"theory 型 4.3 标题建议为“公式详解”，当前为 {title43!r}")
+                    r.warn("METHOD", f"theory 型 {num43} 标题建议为“公式详解”，当前为 {title43!r}")
                 if not any(k in s4 for k in ("$", "Eq.", "[Eq", "公式")):
                     r.warn("METHOD", "第 4 节未见公式；若论文有关键公式，请补 4.3 公式详解")
                 else:
                     if ("含义" not in detail or "符号" not in detail
                             or not any(k in detail for k in ("来源", "思想", "动机"))):
-                        r.error("METHOD", "4.3 公式详解需包含：公式含义、符号定义、思想来源")
-                    if not re.search(r"^####\s*4\.3\.0", detail, re.M):
-                        r.error("METHOD", "4.3 缺少“4.3.0 推导主线”小节（先说明公式如何串联）")
+                        r.error("METHOD", f"{num43} 公式详解需包含：公式含义、符号定义、思想来源")
+                    if not re.search(rf"^####\s*{re.escape(num43)}\.0", detail, re.M):
+                        r.error("METHOD", f"{num43} 缺少“{num43}.0 推导主线”小节（先说明公式如何串联）")
                     elif not any(k in detail for k in ("推导主线", "公式串联", "公式链")):
-                        r.error("METHOD", "4.3.0 需写“推导主线/公式串联”（公式之间如何连接）")
+                        r.error("METHOD", f"{num43}.0 需写“推导主线/公式串联”（公式之间如何连接）")
                     if not any(k in detail for k in ("串联", "链条", "主线")):
-                        r.error("METHOD", "4.3 推导主线需说明公式之间的串联关系")
+                        r.error("METHOD", f"{num43} 推导主线需说明公式之间的串联关系")
                     if not any(k in detail for k in ("为什么", "动机")):
-                        r.error("METHOD", "4.3 需逐式说明“为什么需要这一式”（推导动机）")
+                        r.error("METHOD", f"{num43} 需逐式说明“为什么需要这一式”（推导动机）")
                     if detail.count("推导动机") < 2:
-                        r.error("METHOD", "4.3 至少两个公式需写“推导动机”一行")
+                        r.error("METHOD", f"{num43} 至少两个公式需写“推导动机”一行")
                     if detail.count("与相邻公式") < 2:
-                        r.error("METHOD", "4.3 至少两个公式需要写明“与相邻公式的关系”")
+                        r.error("METHOD", f"{num43} 至少两个公式需要写明“与相邻公式的关系”")
                     if "推导过程" not in detail:
-                        r.warn("METHOD", "4.3 未见“推导过程”块：若有推导，建议在每个公式表格下方（表格外）补齐")
+                        r.warn("METHOD", f"{num43} 未见“推导过程”块：若有推导，建议在每个公式表格下方（表格外）补齐")
                     for bad in ("这一步的必要性", "不构成循环论证", "值得注意的是", "显而易见"):
                         if bad in detail:
-                            r.warn("STYLE", f"4.3 推导中出现“{bad}”一类元话语/套话，建议改为论文式陈述")
+                            r.warn("STYLE", f"{num43} 推导中出现“{bad}”一类元话语/套话，建议改为论文式陈述")
                             break
             elif ptype in ("system", "empirical", "dataset"):
-                if not any(k in title43 for k in ("机制", "形式化", "判据", "测量", "公式")):
-                    r.warn("METHOD", f"{ptype} 型 4.3 标题建议含“机制/形式化/判据”，当前为 {title43!r}")
+                if not any(k in title43 for k in ("机制", "形式化", "判据", "测量", "公式",
+                                                  "误差指标", "误差传播", "指标定义", "数据质量")):
+                    r.warn("METHOD", f"{ptype} 型 {num43} 标题建议含“机制/形式化/误差指标”等重心词，"
+                                     f"当前为 {title43!r}")
                 if "含义" not in detail or "符号" not in detail:
-                    r.error("METHOD", "4.3 的判据/测量定义需含“含义”“符号”两行（读者要能估算取值范围）")
+                    r.error("METHOD", f"{num43} 的判据/测量定义需含“含义”“符号”两行（读者要能估算取值范围）")
                 if "推导动机" not in detail:
-                    r.error("METHOD", "4.3 至少一个判据需写“推导动机”（为什么这样定义）")
+                    r.error("METHOD", f"{num43} 至少一个判据需写“推导动机”（为什么这样定义）")
                 if "与相邻公式" not in detail:
-                    r.error("METHOD", "4.3 至少一个判据需写明“与相邻公式的关系”")
-                if not any(k in s4 for k in ("附录 2", "附录2")):
-                    r.error("METHOD", f"{ptype} 型需把完整推导放附录 2，并在第 4 节明确指向它")
+                    r.error("METHOD", f"{num43} 至少一个判据需写明“与相邻公式的关系”")
+                if not re.search(r"^#{2}\s*附录\s*\d+[：:]\s*关键推导", body, re.M):
+                    r.error("METHOD", f"{ptype} 型需把完整推导放“附录 N：关键推导”，并在第 4 节明确指向它（附录编号按实际存在的部分顺延，不固定为 2）")
                 if "读法" not in detail:
-                    r.warn("METHOD", "4.3 判据建议给出“读法”（输入/输出/量纲或取值范围）")
+                    r.warn("METHOD", f"{num43} 判据建议给出“读法”（输入/输出/量纲或取值范围）")
                 if not any(k in detail for k in ("形式化", "机制", "测量", "判据")):
-                    r.error("METHOD", "4.3 需写清机制或形式化内容，不能只列公式")
+                    r.error("METHOD", f"{num43} 需写清机制或形式化内容，不能只列公式")
             else:  # survey
                 if "含义" not in detail and "判据" not in detail:
                     r.warn("METHOD", "survey 型 4.3 建议写清分类轴与证据分级")
+
+    # --- 模型设定是否被整体下沉到附录 2（references/08 反向硬约束）
+    # 只对 empirical 型生效：theory 型的 4.3 公式详解已经承担模型说明，system/dataset 型不适用
+    if (level in ("L2", "L3") and 4 in sections and not r.abstract
+            and ptype == "empirical"):
+        s4_text = sections[4]
+        _ap = re.search(r"^#{2}\s*附录\s*\d+[：:]\s*关键推导\s*$", body, re.M)
+        ap2_text = body[_ap.end():] if _ap else ""
+        s4_math = "\n".join(re.findall(r"\$\$[\s\S]*?\$\$", s4_text))
+        s4_has_model = ("模型设定" in s4_text
+                        or any(k in s4_math for k in SECTION4_PROCESS_KEYS))
+        ap2_has_model = any(k in ap2_text for k in APPENDIX_MODEL_KEYS)
+        sec_type = (fm.get("secondary_type") or "").strip().lower()
+        if ap2_has_model and not s4_has_model:
+            r.error("MODEL",
+                    "模型设定只出现在附录 2，第 4 节未展示：读者只读 §4 无法说出状态变量、随机过程与闭式解构成。"
+                    "请新增“4.2 模型设定”并就地展示模型式（见 references/08 反向硬约束与 2.2）")
+        elif sec_type == "theory" and not re.search(
+                r"^###\s*4\.\d+\s*模型设定", s4_text, re.M):
+            r.warn("MODEL",
+                   "secondary_type: theory 的笔记建议有独立的“4.2 模型设定”小节（见 references/08 2.2）")
 
     # --- 第 7 节批判
     if 7 in sections:
@@ -438,7 +503,7 @@ def check_file(path: Path, level_override: str | None, strict: bool,
     if level in ("L2", "L3") and not r.abstract:
         if not legacy:
             if "覆盖矩阵" not in body:
-                r.error("COVERAGE", "缺少“附录 3：贡献覆盖矩阵”（作者贡献逐条编号并映射到笔记位置）")
+                r.error("COVERAGE", "缺少“附录 N：贡献覆盖矩阵”（作者贡献逐条编号并映射到笔记位置；编号按实际存在的部分顺延）")
             else:
                 cov_part = body.split("覆盖矩阵", 1)[1]
                 rows = [l for l in cov_part.splitlines() if re.match(r"^\|\s*C\d", l.strip())]
